@@ -64,11 +64,12 @@ export const INITIAL_COINS: Coin[] = [
 ];
 
 export const INITIAL_INVESTMENTS: Investment[] = [
-    { id: '1', name: '레모네이드 가판대', type: 'COMPANY', cost: 1000, revenuePerTick: 5, riskFactor: 0.1 },
-    { id: '2', name: '동네 카페', type: 'COMPANY', cost: 50000, revenuePerTick: 50, riskFactor: 0.2 },
-    { id: '3', name: 'IT 스타트업', type: 'COMPANY', cost: 500000, revenuePerTick: 800, riskFactor: 0.6 },
-    { id: '4', name: '소형 아파트', type: 'REAL_ESTATE', cost: 200000, revenuePerTick: 100, riskFactor: 0.05 },
-    { id: '5', name: '강남 빌딩', type: 'REAL_ESTATE', cost: 10000000, revenuePerTick: 15000, riskFactor: 0.1 },
+    { id: '1', name: '레모네이드 가판대', type: 'COMPANY', cost: 1000, revenuePerTick: 5, riskFactor: 0.1, description: '동네 아이들에게 인기 만점인 가판대입니다. 소소하지만 확실한 현금 흐름을 만듭니다.' },
+    { id: '2', name: '동네 카페', type: 'COMPANY', cost: 50000, revenuePerTick: 50, riskFactor: 0.2, description: '단골 손님이 많은 아늑한 카페입니다. 안정적인 수익을 기대할 수 있습니다.' },
+    { id: '3', name: 'IT 스타트업', type: 'COMPANY', cost: 500000, revenuePerTick: 800, riskFactor: 0.6, description: '혁신적인 아이디어로 무장한 스타트업입니다. 대박 아니면 쪽박, 높은 위험이 따릅니다.' },
+    { id: '4', name: '소형 아파트', type: 'REAL_ESTATE', cost: 200000, revenuePerTick: 100, riskFactor: 0.05, description: '역세권에 위치한 알짜배기 소형 아파트입니다. 공실 걱정 없는 든든한 자산입니다.' },
+    { id: '5', name: '강남 빌딩', type: 'REAL_ESTATE', cost: 10000000, revenuePerTick: 15000, riskFactor: 0.1, description: '대한민국 부의 상징. 안정적인 임대 수익과 시세 차익을 모두 누릴 수 있습니다.' },
+    { id: 'apt_complex', name: '럭셔리 펜트하우스', type: 'REAL_ESTATE', cost: 50000000, revenuePerTick: 75000, riskFactor: 0.02, description: '도시 전체가 내려다보이는 최고의 조망권. 선택받은 소수만을 위한 주거 공간입니다.' }
 ];
 
 export const NEWS_TEMPLATES: string[] = [

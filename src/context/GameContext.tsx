@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { User } from '@/types/auth';
-import { Coin, GameState, Investment, MarketRisk, NewsItem, PortfolioItem } from '@/types/game';
+import { Coin, GameState, Investment, MarketRisk, NewsItem, PortfolioItem, TradeRecord } from '@/types/game';
 import { INITIAL_COINS, INITIAL_INVESTMENTS, GENERATE_COIN_NEWS } from '@/lib/gameData';
 import { generateNews, updateCoinPrice } from '@/lib/gameEngine';
 import { getStoredUser, setStoredUser, logout as authLogout, login as authLogin } from '@/lib/auth';
@@ -19,6 +19,7 @@ interface GameContextType {
         date: string; // YYYY-MM-DD
         dailyHistory: any[];
     };
+    tradeHistory: TradeRecord[];
     incomePerSecond: number;
     buyCoin: (coinId: string, amount: number) => void;
     sellCoin: (coinId: string, amount: number) => void;
@@ -61,6 +62,7 @@ export const GameProvider = ({ children }: { children: React.ReactNode }) => {
 
     // Daily Performance History
     const [dailyHistory, setDailyHistory] = useState<any[]>([]);
+    const [tradeHistory, setTradeHistory] = useState<TradeRecord[]>([]);
     const dayStartBalanceRef = useRef<number>(0);
 
     // Refs for loop access
@@ -106,11 +108,18 @@ export const GameProvider = ({ children }: { children: React.ReactNode }) => {
                 setUserInvestments(data.userInvestments || {});
                 setDay(data.day || 1);
                 setDailyHistory(data.dailyHistory || []);
+                setTradeHistory(data.tradeHistory || []); // Helper for data consistency
                 if (data.coins) setCoins(data.coins);
+            } else {
+                // New game or no data found but user exists (shouldn't happen often)
+                setTradeHistory([]);
             }
             // Set initial start balance if not set? 
             // Actually we should set it on load.
             dayStartBalanceRef.current = loadedUser.money; // Approximation for reload, or we should save "currentDayStartBalance"
+        } else {
+            // Clean slate
+            setTradeHistory([]);
         }
         setIsLoading(false);
     }, []);
@@ -136,6 +145,7 @@ export const GameProvider = ({ children }: { children: React.ReactNode }) => {
             setUserInvestments(data.userInvestments || {});
             setDay(data.day || 1);
             setDailyHistory(data.dailyHistory || []);
+            setTradeHistory(data.tradeHistory || []); // Initialize safe default
             if (data.coins) setCoins(data.coins); // Load coins
         }
     };
@@ -282,7 +292,9 @@ export const GameProvider = ({ children }: { children: React.ReactNode }) => {
     const login = (username: string) => {
         const loggedInUser = authLogin(username);
         setUser(loggedInUser);
-        loadGameData(loggedInUser.username);
+        if (loggedInUser) {
+            loadGameData(loggedInUser.username);
+        }
     };
 
     const buyCoin = (coinId: string, amount: number) => {
@@ -290,25 +302,51 @@ export const GameProvider = ({ children }: { children: React.ReactNode }) => {
         const coin = coins.find(c => c.id === coinId);
         if (!coin) return;
 
-        const totalCost = coin.price * amount;
-        if (user.money < totalCost) {
-            alert("잔액이 부족합니다!");
+        const price = coin.price;
+        const cost = price * amount;
+        const fee = cost * 0.0005; // 0.05% Fee
+        const total = cost + fee;
+
+        if (user.money < total) {
+            alert("자금이 부족합니다.");
             return;
         }
 
-        const currentHolding = portfolio[coinId] || { coinId, amount: 0, averageBuyPrice: 0 };
-        const newAmount = currentHolding.amount + amount;
-        const newAvgPrice = ((currentHolding.averageBuyPrice * currentHolding.amount) + totalCost) / newAmount;
-
-        const newPortfolio = {
-            ...portfolio,
-            [coinId]: { ...currentHolding, amount: newAmount, averageBuyPrice: newAvgPrice }
-        };
-
-        const newUser = { ...user, money: user.money - totalCost };
-
+        const newUser = { ...user, money: user.money - total };
         setUser(newUser);
-        setPortfolio(newPortfolio);
+
+        setPortfolio(prev => {
+            const current = prev[coinId] || { amount: 0, averageBuyPrice: 0, coinId: coinId };
+            const newAmount = current.amount + amount;
+            // Weighted Average Price
+            const newAvgPrice = ((current.amount * current.averageBuyPrice) + cost) / newAmount;
+
+            return {
+                ...prev,
+                [coinId]: {
+                    ...current,
+                    amount: newAmount,
+                    averageBuyPrice: newAvgPrice
+                }
+            };
+        });
+
+        // Log Trade
+        const record: TradeRecord = {
+            id: Math.random().toString(36).substr(2, 9),
+            date: getGameDate(day),
+            type: 'BUY',
+            coinSymbol: coin.symbol,
+            amount,
+            price,
+            total: cost, // Exclude fee for pure value, or include? Usually total paid. Let's strictly track cost basis. 
+            // Actually log total paid including fee for user transparency? 
+            // Let's stick to cost basis for P/L.
+            // Wait, "Total" in history usually means total flow.
+            fee
+        };
+        setTradeHistory(prev => [record, ...prev]);
+
         saveGameData(newUser);
     };
 
@@ -319,24 +357,53 @@ export const GameProvider = ({ children }: { children: React.ReactNode }) => {
 
         const currentHolding = portfolio[coinId];
         if (!currentHolding || currentHolding.amount < amount) {
-            alert("코인이 부족합니다!");
+            alert("보유 수량이 부족합니다.");
             return;
         }
 
-        const totalValue = coin.price * amount;
-        const newAmount = currentHolding.amount - amount;
+        const price = coin.price;
+        const revenue = price * amount;
+        const fee = revenue * 0.0005; // 0.05% Fee
+        const total = revenue - fee;
 
-        const newPortfolio = { ...portfolio };
-        if (newAmount <= 0) {
-            delete newPortfolio[coinId];
-        } else {
-            newPortfolio[coinId] = { ...currentHolding, amount: newAmount };
-        }
-
-        const newUser = { ...user, money: user.money + totalValue };
-
+        const newUser = { ...user, money: user.money + total };
         setUser(newUser);
-        setPortfolio(newPortfolio);
+
+        // Calculate Profit
+        const buyCost = currentHolding.averageBuyPrice * amount;
+        const profit = revenue - buyCost - fee; // Net profit after fee
+        const profitRate = (buyCost > 0) ? (profit / buyCost) * 100 : 0;
+
+        setPortfolio(prev => {
+            const newAmount = currentHolding.amount - amount;
+            if (newAmount <= 0) {
+                const { [coinId]: _, ...rest } = prev;
+                return rest;
+            }
+            return {
+                ...prev,
+                [coinId]: {
+                    ...currentHolding,
+                    amount: newAmount
+                }
+            };
+        });
+
+        // Log Trade
+        const record: TradeRecord = {
+            id: Math.random().toString(36).substr(2, 9),
+            date: getGameDate(day),
+            type: 'SELL',
+            coinSymbol: coin.symbol,
+            amount,
+            price,
+            total, // Net received
+            fee,
+            profit,
+            profitRate
+        };
+        setTradeHistory(prev => [record, ...prev]);
+
         saveGameData(newUser);
     };
 
@@ -444,6 +511,7 @@ export const GameProvider = ({ children }: { children: React.ReactNode }) => {
                 date: gameDate,
                 dailyHistory
             },
+            tradeHistory,
             incomePerSecond,
             buyCoin,
             sellCoin,

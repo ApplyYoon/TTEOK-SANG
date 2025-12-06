@@ -29,6 +29,7 @@ export interface Investment {
     cost: number;
     revenuePerTick: number; // Passive income
     riskFactor: number; // Chance of failure or bad event
+    description?: string; // Optional description for UI
 }
 
 export interface PortfolioItem {
@@ -37,9 +38,22 @@ export interface PortfolioItem {
     averageBuyPrice: number;
 }
 
+export interface TradeRecord {
+    id: string;
+    date: string; // YYYY-MM-DD
+    type: 'BUY' | 'SELL';
+    coinSymbol: string;
+    amount: number;
+    price: number;
+    total: number;
+    fee: number;
+    profit?: number;    // Only for SELL
+    profitRate?: number; // Only for SELL
+}
+
 export interface GameState {
+    coins: Coin[];
     marketRisk: MarketRisk;
     news: NewsItem | null;
-    coins: Coin[];
     investments: Investment[];
 }

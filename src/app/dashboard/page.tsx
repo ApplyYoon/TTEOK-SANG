@@ -68,37 +68,46 @@ export default function DashboardPage() {
 
             <header className={styles.header}>
                 <div className={styles.headerLeft}>
-                    <div className={styles.title}>떡상 (TTEOK-SANG)</div>
+                    <div className={styles.title} style={{ marginRight: '2rem' }}>떡상 (TTEOK-SANG)</div>
 
-                    <div style={{ display: 'flex', flexDirection: 'column' }}>
-                        <div className={styles.balance}>
-                            <span style={{
-                                color: 'var(--text-secondary)',
-                                fontSize: '0.9rem',
-                                marginRight: '0.5rem',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '5px'
-                            }}>
-                                <span
-                                    onClick={() => setIsCalendarOpen(true)}
-                                    style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                                    title="캘린더 보기"
-                                >
-                                    📅 {gameTime.date}
-                                </span>
-                                <span style={{ color: '#666' }}>|</span>
-                                D+{gameTime.day}
-                                <span style={{ color: '#666' }}>|</span>
-                                {formatTime(gameTime.timeLeft)}
-                            </span>
+                    {/* Navigation Menu */}
+                    <nav style={{ display: 'flex', gap: '1rem', marginRight: 'auto' }}>
+                        <div
+                            style={{
+                                display: 'flex', alignItems: 'center', gap: '6px',
+                                padding: '0.5rem 1rem',
+                                backgroundColor: 'rgba(255,255,255,0.1)',
+                                borderRadius: '8px',
+                                color: '#fff',
+                                fontWeight: 'bold',
+                                cursor: 'default'
+                            }}
+                        >
+                            <span>📊</span> 대시보드
                         </div>
-                    </div>
+                        <div
+                            onClick={() => router.push('/investments')}
+                            style={{
+                                display: 'flex', alignItems: 'center', gap: '6px',
+                                padding: '0.5rem 1rem',
+                                borderRadius: '8px',
+                                color: 'var(--text-secondary)',
+                                cursor: 'pointer',
+                                transition: 'background-color 0.2s',
+                            }}
+                            onMouseOver={(e) => { e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.05)'; e.currentTarget.style.color = '#fff'; }}
+                            onMouseOut={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; e.currentTarget.style.color = 'var(--text-secondary)'; }}
+                        >
+                            <span>🏢</span> 자산 관리
+                        </div>
+                    </nav>
 
-                    <div className={styles.balance} style={{ marginLeft: '1rem', borderLeft: '1px solid var(--border-color)', paddingLeft: '1rem' }}>
-                        <span style={{ color: 'var(--text-secondary)', fontSize: '1rem', marginRight: '0.5rem' }}>보유 현금:</span>
-                        {formatMoney(user.money)}
-                        <div style={{ fontSize: '0.8rem', color: 'var(--color-up)', width: '100%' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', marginRight: '1rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                            <span style={{ fontSize: '1rem', color: 'var(--text-secondary)' }}>보유 현금</span>
+                            <span style={{ fontSize: '1.2rem', fontWeight: 'bold', color: '#fff' }}>{formatMoney(user.money)}</span>
+                        </div>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--color-up)' }}>
                             +{formatMoney(incomePerSecond)} / 초
                         </div>
                     </div>
@@ -134,7 +143,6 @@ export default function DashboardPage() {
             </main>
 
             <aside className={styles.investSection}>
-                <h2 className={styles.sectionTitle}>투자 자산</h2>
                 <InvestmentsPanel />
             </aside>
         </div>

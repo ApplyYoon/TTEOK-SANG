@@ -1,9 +1,12 @@
 import React from 'react';
 import { useGame } from '@/context/GameContext';
+
+import { useRouter } from 'next/navigation';
 import Button from '@/components/Button';
 
 export default function InvestmentsPanel() {
-    const { gameState, userInvestments, buyInvestment } = useGame();
+    const { tradeHistory } = useGame();
+    const router = useRouter();
 
     // Helper to safely display values even if undefined/null
     const formatMoney = (val: number) => {
@@ -15,34 +18,53 @@ export default function InvestmentsPanel() {
     };
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            {gameState.investments.map(inv => {
-                const count = userInvestments[inv.id] || 0;
-                return (
-                    <div key={inv.id} style={{
-                        padding: '1rem',
-                        border: '1px solid var(--border-color)',
-                        borderRadius: '4px',
-                        backgroundColor: 'var(--bg-app)'
-                    }}>
-                        <div style={{ fontWeight: 'bold', marginBottom: '0.25rem' }}>{inv.name}</div>
-                        <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>
-                            유형: {inv.type === 'COMPANY' ? '기업' : '부동산'} | 위험도: {(inv.riskFactor * 100).toFixed(0)}%
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem', marginBottom: '1rem' }}>
-                            <span>수익: +{inv.revenuePerTick}/틱</span>
-                            <span>보유: {count}개</span>
-                        </div>
-                        <Button
-                            variant="outline"
-                            onClick={() => buyInvestment(inv.id)}
-                            style={{ fontSize: '0.8rem', padding: '0.5rem' }}
-                        >
-                            구매하기 ({formatMoney(inv.cost)})
-                        </Button>
-                    </div>
-                );
-            })}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', height: '100%' }}>
+            <h3 style={{ margin: 0, borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem' }}>
+                최근 거래 기록
+            </h3>
+
+            <div style={{ overflowY: 'auto', flex: 1 }}>
+                {tradeHistory.length === 0 ? (
+                    <div style={{ textAlign: 'center', color: '#666', marginTop: '2rem' }}>거래 내역이 없습니다.</div>
+                ) : (
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+                        <thead>
+                            <tr style={{ borderBottom: '1px solid #333', textAlign: 'left', color: '#888' }}>
+                                <th style={{ padding: '0.5rem' }}>종류</th>
+                                <th style={{ padding: '0.5rem' }}>코인</th>
+                                <th style={{ padding: '0.5rem', textAlign: 'right' }}>금액/수익</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {tradeHistory.map(record => (
+                                <tr key={record.id} style={{ borderBottom: '1px solid #222' }}>
+                                    <td style={{ padding: '0.5rem' }}>
+                                        <div style={{ fontSize: '0.7rem', color: '#666' }}>{record.date}</div>
+                                        <span style={{
+                                            color: record.type === 'BUY' ? 'var(--color-up)' : 'var(--color-down)',
+                                            fontWeight: 'bold'
+                                        }}>
+                                            {record.type === 'BUY' ? '매수' : '매도'}
+                                        </span>
+                                    </td>
+                                    <td style={{ padding: '0.5rem' }}>{record.coinSymbol}</td>
+                                    <td style={{ padding: '0.5rem', textAlign: 'right' }}>
+                                        <div>{formatMoney(record.total)}</div>
+                                        {record.type === 'SELL' && (
+                                            <div style={{
+                                                color: (record.profit || 0) >= 0 ? 'var(--color-up)' : 'var(--color-down)',
+                                                fontSize: '0.9em'
+                                            }}>
+                                                {(record.profit || 0) > 0 ? '+' : ''}{formatMoney(record.profit || 0)}
+                                            </div>
+                                        )}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                )}
+            </div>
         </div>
     );
 }
