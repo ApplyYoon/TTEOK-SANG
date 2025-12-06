@@ -8,11 +8,13 @@ import styles from './dashboard.module.css';
 import NewsTicker from '@/components/NewsTicker';
 import MarketOverview from '@/components/MarketOverview';
 import InvestmentsPanel from '@/components/InvestmentsPanel';
+import CalendarModal from '@/components/CalendarModal';
 
 export default function DashboardPage() {
-    const { user, logout, isLoading, gameTime, incomePerSecond } = useGame();
+    const { user, logout, isLoading, gameTime, incomePerSecond, skipDay } = useGame();
     const router = useRouter();
     const [mounted, setMounted] = useState(false);
+    const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
     useEffect(() => {
         setMounted(true);
@@ -42,6 +44,12 @@ export default function DashboardPage() {
 
     return (
         <div className={styles.container}>
+            <CalendarModal
+                isOpen={isCalendarOpen}
+                onClose={() => setIsCalendarOpen(false)}
+                currentDate={gameTime.date}
+                history={gameTime.dailyHistory || []}
+            />
             {gameTime.isDayClosing && (
                 <div style={{
                     gridColumn: '1 / -1',
@@ -64,7 +72,26 @@ export default function DashboardPage() {
 
                     <div style={{ display: 'flex', flexDirection: 'column' }}>
                         <div className={styles.balance}>
-                            <span style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginRight: '0.5rem' }}>D+{gameTime.day} | {formatTime(gameTime.timeLeft)}</span>
+                            <span style={{
+                                color: 'var(--text-secondary)',
+                                fontSize: '0.9rem',
+                                marginRight: '0.5rem',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '5px'
+                            }}>
+                                <span
+                                    onClick={() => setIsCalendarOpen(true)}
+                                    style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}
+                                    title="캘린더 보기"
+                                >
+                                    📅 {gameTime.date}
+                                </span>
+                                <span style={{ color: '#666' }}>|</span>
+                                D+{gameTime.day}
+                                <span style={{ color: '#666' }}>|</span>
+                                {formatTime(gameTime.timeLeft)}
+                            </span>
                         </div>
                     </div>
 
@@ -80,7 +107,7 @@ export default function DashboardPage() {
                     {user.username === 'admin' && (
                         <Button
                             variant="primary"
-                            onClick={useGame().skipDay}
+                            onClick={skipDay}
                             style={{
                                 width: 'auto',
                                 backgroundColor: '#ffbf00',

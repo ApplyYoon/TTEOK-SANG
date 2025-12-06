@@ -16,9 +16,10 @@ interface PriceGraphProps {
     history: number[];
     averageBuyPrice?: number;
     color: string;
+    maxDataPoints?: number;
 }
 
-export default function PriceGraph({ history, averageBuyPrice, color }: PriceGraphProps) {
+export default function PriceGraph({ history, averageBuyPrice, color, maxDataPoints }: PriceGraphProps) {
     const data = history.map((price, index) => ({
         time: index,
         price: price,
@@ -27,11 +28,22 @@ export default function PriceGraph({ history, averageBuyPrice, color }: PriceGra
     const minPrice = Math.min(...history) * 0.95;
     const maxPrice = Math.max(...history) * 1.05;
 
+    // Determine X-axis domain
+    // If maxDataPoints is provided, use it to fix the scale.
+    // Otherwise, use 'auto' (implicit by not setting, or 'dataMax').
+    const xDomain = maxDataPoints ? [0, maxDataPoints - 1] : ['dataMin', 'dataMax'];
+
     return (
         <div style={{ width: '100%', height: 200 }}>
             <ResponsiveContainer>
                 <LineChart data={data}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#333" />
+                    <XAxis
+                        dataKey="time"
+                        type="number"
+                        domain={xDomain}
+                        hide={true}
+                    />
                     <YAxis
                         domain={[minPrice, maxPrice]}
                         hide={true}
@@ -48,7 +60,8 @@ export default function PriceGraph({ history, averageBuyPrice, color }: PriceGra
                         stroke={color}
                         strokeWidth={2}
                         dot={false}
-                        animationDuration={300}
+                        animationDuration={0}
+                        isAnimationActive={false}
                     />
                     {averageBuyPrice && averageBuyPrice > 0 && (
                         <ReferenceLine
