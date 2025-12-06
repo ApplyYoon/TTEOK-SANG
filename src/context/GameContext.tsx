@@ -1,0 +1,299 @@
+'use client';
+
+import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
+import { User } from '@/types/auth';
+import { Coin, GameState, Investment, MarketRisk, NewsItem, PortfolioItem } from '@/types/game';
+import { INITIAL_COINS, INITIAL_INVESTMENTS } from '@/lib/gameData';
+import { generateNews, updateCoinPrice } from '@/lib/gameEngine';
+import { getStoredUser, setStoredUser, logout as authLogout, login as authLogin } from '@/lib/auth';
+
+interface GameContextType {
+    user: User | null;
+    gameState: GameState;
+    portfolio: Record<string, PortfolioItem>;
+    userInvestments: Record<string, number>;
+    gameTime: {
+        day: number;
+        timeLeft: number; // Seconds left in current day
+        isDayClosing: boolean; // True if < 60s left
+    };
+    incomePerSecond: number;
+    buyCoin: (coinId: string, amount: number) => void;
+    sellCoin: (coinId: string, amount: number) => void;
+    buyInvestment: (investmentId: string) => void;
+    login: (username: string) => void;
+    logout: () => void;
+    skipDay: () => void;
+    isLoading: boolean;
+}
+
+const GameContext = createContext<GameContextType | null>(null);
+
+export const useGame = () => {
+    const context = useContext(GameContext);
+    if (!context) throw new Error('useGame must be used within a GameProvider');
+    return context;
+};
+
+// Persistence Keys
+const KEY_PREFIX = 'tteok_sang_';
+const DAY_DURATION = 300; // 5 minutes in seconds
+
+export const GameProvider = ({ children }: { children: React.ReactNode }) => {
+    const [user, setUser] = useState<User | null>(null);
+    const [isLoading, setIsLoading] = useState(true);
+
+    // Game State
+    const [coins, setCoins] = useState<Coin[]>(INITIAL_COINS);
+    const [risk, setRisk] = useState<MarketRisk>('LOW');
+    const [news, setNews] = useState<NewsItem | null>(null);
+
+    // Time Logic
+    const [day, setDay] = useState(1);
+    const [timeLeft, setTimeLeft] = useState(DAY_DURATION);
+
+    // User Holdings
+    const [portfolio, setPortfolio] = useState<Record<string, PortfolioItem>>({});
+    const [userInvestments, setUserInvestments] = useState<Record<string, number>>({});
+
+    // Refs for loop access
+    const coinsRef = useRef(coins);
+    const riskRef = useRef(risk);
+    const userRef = useRef(user);
+    const timeLeftRef = useRef(timeLeft);
+
+    // Sync refs
+    useEffect(() => { coinsRef.current = coins; }, [coins]);
+    useEffect(() => { riskRef.current = risk; }, [risk]);
+    useEffect(() => { userRef.current = user; }, [user]);
+    useEffect(() => { timeLeftRef.current = timeLeft; }, [timeLeft]);
+
+    // Derived State
+    const incomePerSecond = React.useMemo(() => {
+        let tickIncome = 0;
+        Object.entries(userInvestments).forEach(([invId, count]) => {
+            const inv = INITIAL_INVESTMENTS.find(i => i.id === invId);
+            if (inv) {
+                tickIncome += inv.revenuePerTick * count;
+            }
+        });
+        // 1 tick = 3 seconds
+        return Math.floor(tickIncome / 3);
+    }, [userInvestments]);
+
+
+    // Load / Save Data
+    useEffect(() => {
+        const loadedUser = getStoredUser();
+        if (loadedUser) {
+            setUser(loadedUser);
+            loadGameData(loadedUser.username);
+        }
+        setIsLoading(false);
+    }, []);
+
+    const saveGameData = (currentUser: User) => {
+        const data = {
+            user: currentUser,
+            portfolio,
+            userInvestments,
+            day, // Save day progression
+        };
+        localStorage.setItem(`${KEY_PREFIX}data_${currentUser.username}`, JSON.stringify(data));
+        setStoredUser(currentUser);
+    };
+
+    const loadGameData = (username: string) => {
+        const raw = localStorage.getItem(`${KEY_PREFIX}data_${username}`);
+        if (raw) {
+            const data = JSON.parse(raw);
+            setPortfolio(data.portfolio || {});
+            setUserInvestments(data.userInvestments || {});
+            setDay(data.day || 1);
+        }
+    };
+
+    // Game Loop (Ticks)
+    useEffect(() => {
+        if (!user) return;
+
+        // Price & Income Loop (3s)
+        const tickInterval = setInterval(() => {
+            // Volatility Multiplier based on time loop event
+            // Standard Logic
+            const newCoins = coinsRef.current.map(coin => {
+                const newPrice = updateCoinPrice(coin, riskRef.current);
+                const newHistory = [...coin.history, newPrice].slice(-40); // Increased history length for graph
+                return {
+                    ...coin,
+                    previousPrice: coin.price,
+                    price: newPrice,
+                    history: newHistory
+                };
+            });
+            setCoins(newCoins);
+
+            // Passive Income
+            const currentIncomePerSec = Math.floor(
+                Object.entries(userInvestments).reduce((acc, [invId, count]) => {
+                    const inv = INITIAL_INVESTMENTS.find(i => i.id === invId);
+                    return acc + (inv ? inv.revenuePerTick * count : 0);
+                }, 0)
+            );
+
+            // Give 3 sec worth of income
+            if (currentIncomePerSec > 0 && userRef.current) {
+                const updatedUser = { ...userRef.current, money: userRef.current.money + (currentIncomePerSec) }; // removed /3 assumption, let's treat revenuePerTick as per 3s. Wait, user asked per second.
+                // Let's standardize: revenuePerTick in data IS per 3 seconds.
+                // So income to add = revenuePerTick * count
+                // Display "Income/Sec" = revenuePerTick / 3
+                setUser(updatedUser);
+                saveGameData(updatedUser);
+            }
+        }, 3000);
+
+        // Time Loop (1s)
+        const timeInterval = setInterval(() => {
+            setTimeLeft(prev => {
+                const newVal = prev - 1;
+                if (newVal <= 0) {
+                    // Day End
+                    setDay(d => d + 1);
+                    // Reset Volatility or Change it
+                    const newNews = generateNews();
+                    setNews(newNews);
+                    setRisk(newNews.risk);
+                    return DAY_DURATION;
+                }
+
+                // Warn at 60s
+                if (newVal === 60) {
+                    // Could trigger a specific warning event here if needed
+                }
+
+                return newVal;
+            });
+        }, 1000);
+
+        return () => {
+            clearInterval(tickInterval);
+            clearInterval(timeInterval);
+        };
+    }, [user, userInvestments]);
+
+    // Actions
+    const login = (username: string) => {
+        const loggedInUser = authLogin(username);
+        setUser(loggedInUser);
+        loadGameData(loggedInUser.username);
+    };
+
+    const buyCoin = (coinId: string, amount: number) => {
+        if (!user) return;
+        const coin = coins.find(c => c.id === coinId);
+        if (!coin) return;
+
+        const totalCost = coin.price * amount;
+        if (user.money < totalCost) {
+            alert("잔액이 부족합니다!");
+            return;
+        }
+
+        const currentHolding = portfolio[coinId] || { coinId, amount: 0, averageBuyPrice: 0 };
+        const newAmount = currentHolding.amount + amount;
+        const newAvgPrice = ((currentHolding.averageBuyPrice * currentHolding.amount) + totalCost) / newAmount;
+
+        const newPortfolio = {
+            ...portfolio,
+            [coinId]: { ...currentHolding, amount: newAmount, averageBuyPrice: newAvgPrice }
+        };
+
+        const newUser = { ...user, money: user.money - totalCost };
+
+        setUser(newUser);
+        setPortfolio(newPortfolio);
+        saveGameData(newUser);
+    };
+
+    const sellCoin = (coinId: string, amount: number) => {
+        if (!user) return;
+        const coin = coins.find(c => c.id === coinId);
+        if (!coin) return;
+
+        const currentHolding = portfolio[coinId];
+        if (!currentHolding || currentHolding.amount < amount) {
+            alert("코인이 부족합니다!");
+            return;
+        }
+
+        const totalValue = coin.price * amount;
+        const newAmount = currentHolding.amount - amount;
+
+        const newPortfolio = { ...portfolio };
+        if (newAmount <= 0) {
+            delete newPortfolio[coinId];
+        } else {
+            newPortfolio[coinId] = { ...currentHolding, amount: newAmount };
+        }
+
+        const newUser = { ...user, money: user.money + totalValue };
+
+        setUser(newUser);
+        setPortfolio(newPortfolio);
+        saveGameData(newUser);
+    };
+
+    const buyInvestment = (investmentId: string) => {
+        if (!user) return;
+        const inv = INITIAL_INVESTMENTS.find(i => i.id === investmentId);
+        if (!inv) return;
+
+        if (user.money < inv.cost) {
+            alert("잔액이 부족합니다!");
+            return;
+        }
+
+        const currentCount = userInvestments[investmentId] || 0;
+        const newInvestments = { ...userInvestments, [investmentId]: currentCount + 1 };
+
+        const newUser = { ...user, money: user.money - inv.cost };
+
+        setUser(newUser);
+        setUserInvestments(newInvestments);
+        saveGameData(newUser);
+    };
+
+    const logout = () => {
+        authLogout();
+        setUser(null);
+        window.location.href = '/login';
+    };
+
+    const skipDay = () => {
+        setTimeLeft(1); // Set to 1 second left so it triggers the day change in the next tick
+    };
+
+    return (
+        <GameContext.Provider value={{
+            user,
+            gameState: { coins, marketRisk: risk, news, investments: INITIAL_INVESTMENTS },
+            portfolio,
+            userInvestments,
+            gameTime: {
+                day,
+                timeLeft,
+                isDayClosing: timeLeft <= 60
+            },
+            incomePerSecond,
+            buyCoin,
+            sellCoin,
+            buyInvestment,
+            login,
+            logout,
+            skipDay,
+            isLoading
+        }}>
+            {children}
+        </GameContext.Provider>
+    );
+};
